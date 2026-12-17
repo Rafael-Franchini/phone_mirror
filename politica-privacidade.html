@@ -149,7 +149,7 @@
         <strong>Resumo de Transparência e Privacidade Total (Zero Nuvem):</strong>
         <ul>
           <li><strong>Processamento 100% Local:</strong> Toda a transmissão de imagem e controle ocorre exclusivamente dentro da sua rede local (Wi-Fi local / LAN) ou cabo USB direto entre o seu celular e o seu computador.</li>
-          <li><strong>Zero coleta ou armazenamento externo:</strong> O PhoneMirror <strong>não possui servidores em nuvem</strong>, não grava a sua tela em servidores, não coleta dados pessoais, não exige cadastro e não compartilha nenhuma informação com terceiros.</li>
+          <li><strong>Zero coleta ou armazenamento externo:</strong> O PhoneMirror <strong>não possui servidores em nuvem</strong>, não envia gravações para servidores, não coleta dados pessoais, não exige cadastro e não compartilha nenhuma informação com terceiros. A gravação em MP4 é opcional e fica apenas no disco local do seu PC.</li>
           <li><strong>Controle explícito do usuário:</strong> A transmissão só inicia mediante aceite no celular e pode ser desativada instantaneamente a qualquer momento pelo botão <em>"Desativar Transmissão"</em>.</li>
         </ul>
       </div>
@@ -172,39 +172,42 @@
             <td>Exibir o nome do celular automaticamente na interface do PC para evitar digitação manual de IP. <em>(Execução de funcionalidade solicitada pelo usuário – Art. 7º, V)</em>.</td>
           </tr>
           <tr>
-            <td><strong>Transmissão de Tela (MediaProjection / ADB)</strong></td>
-            <td>Fluxo de vídeo em tempo real da tela do dispositivo.</td>
-            <td>Exibir a tela do celular na janela do computador conectado na mesma rede Wi-Fi ou cabo USB. O vídeo é decodificado em tempo real e descartado imediatamente, sem gravação. <em>(Consentimento explícito – Art. 7º, I)</em>.</td>
+            <td><strong>Espelhamento via ADB / scrcpy</strong></td>
+            <td>Fluxo de vídeo e áudio em tempo real, além de eventos de teclado, mouse e gamepad.</td>
+            <td>Exibir e controlar a tela do celular na janela do computador conectado por Wi-Fi ou cabo USB. O vídeo é decodificado em tempo real e descartado; a gravação em MP4 é opcional, iniciada pelo usuário e salva apenas no disco local do PC. <em>(Consentimento explícito – Art. 7º, I)</em>.</td>
           </tr>
           <tr>
-            <td><strong>Serviço de Acessibilidade (Opcional)</strong></td>
-            <td>Injeção de gestos de toque e atalhos de teclado/mouse vindos do PC.</td>
-            <td>Permitir que o usuário controle o celular e jogos a partir do mouse/teclado do PC. <em>(Consentimento explícito – Art. 7º, I)</em>.</td>
+            <td><strong>Autenticação da Rede Local (PIN/HMAC)</strong></td>
+            <td>PIN temporário de 6 dígitos, nonce, token de sessão e endereço IP privado do PC autorizado.</td>
+            <td>Impedir que outra máquina na mesma rede assuma a sessão ou envie comandos falsos. O PIN é gerado no celular e pode ser trocado a qualquer momento. <em>(Segurança e prevenção a fraude – Art. 7º, IX)</em>.</td>
           </tr>
         </tbody>
       </table>
 
-      <h2>2. Declaração Específica sobre Permissões Sensíveis (Google Play Policy)</h2>
-
-      <h3>2.1. Serviço de Acessibilidade (<code>BIND_ACCESSIBILITY_SERVICE</code>)</h3>
+      <h2>2. Permissões e Serviços do Aplicativo Android</h2>
       <p>
-        O aplicativo Android inclui o serviço opcional <code>InputAccessibilityService</code>:
+        O aplicativo Companion foi reduzido ao mínimo necessário. Ele declara apenas permissões de rede e multicast:
+        <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, <code>ACCESS_WIFI_STATE</code> e
+        <code>CHANGE_WIFI_MULTICAST_STATE</code>.
       </p>
+
+      <h3>2.1. Rede Local e Multicast Wi-Fi</h3>
       <ul>
-        <li>Esta permissão é utilizada <strong>exclusivamente</strong> para executar toques e gestos na tela enviados pelo próprio usuário através do cliente PhoneMirror no PC.</li>
-        <li>O serviço de acessibilidade <strong>não lê senhas, não captura textos digitados, não monitora outros aplicativos e não coleta qualquer dado da tela</strong>.</li>
-        <li>O usuário pode desativar essa permissão a qualquer momento em <em>Configurações → Acessibilidade</em> no Android.</li>
+        <li>Utilizadas unicamente para descobrir o PC e o celular na mesma sub-rede, trocar os pacotes UDP autenticados (portas <code>45454</code> e <code>45455</code>) e autorizar a sessão.</li>
+        <li>Nenhum pacote de descoberta ou controle sai da rede local.</li>
       </ul>
 
-      <h3>2.2. Captura de Tela e Serviço em Primeiro Plano (<code>FOREGROUND_SERVICE_MEDIA_PROJECTION</code>)</h3>
+      <h3>2.2. O que o aplicativo NÃO solicita</h3>
       <ul>
-        <li>Utilizado apenas enquanto a transmissão estiver ativa e autorizada pelo usuário para manter a conexão estável em segundo plano.</li>
-        <li>Uma notificação visível é exibida no sistema Android enquanto o serviço está ativo, permitindo encerrar a transmissão imediatamente.</li>
+        <li><strong>Não solicita captura de tela</strong> nem serviço em primeiro plano: o espelhamento real é executado pelo <code>scrcpy</code> via ADB, com a autorização nativa do Android.</li>
+        <li><strong>Não solicita acessibilidade</strong>: teclado, mouse e gamepad são injetados pelo próprio <code>scrcpy</code> via UHID.</li>
+        <li>Não solicita localização, contatos, câmera, microfone, SMS, armazenamento amplo ou qualquer permissão de rastreamento.</li>
       </ul>
 
-      <h3>2.3. Rede Local e Multicast Wi-Fi (<code>INTERNET</code>, <code>ACCESS_WIFI_STATE</code>, <code>CHANGE_WIFI_MULTICAST_STATE</code>)</h3>
+      <h3>2.3. Gravação Local Opcional</h3>
       <ul>
-        <li>Utilizadas unicamente para descoberta automática via pacotes UDP na rede local (portas <code>45454</code> e <code>45455</code>) e comunicação com o PC na mesma sub-rede Wi-Fi.</li>
+        <li>Quando o usuário marca <strong>Gravar tela</strong> no PC, o arquivo MP4 é gravado exclusivamente no computador, por padrão em <code>Vídeos\PhoneMirror</code>.</li>
+        <li>O aplicativo Android não grava, não armazena e não envia o vídeo para lugar nenhum.</li>
       </ul>
 
       <h2>3. Compartilhamento de Dados e Serviços de Terceiros</h2>
@@ -228,7 +231,7 @@
       </ul>
 
       <div class="footer">
-        <p><strong>PhoneMirror</strong> • Desenvolvido por Rafael Franchini (R4LF)<br>Última atualização (LGPD / Google Play): Novembro de 2026.</p>
+        <p><strong>PhoneMirror</strong> • Desenvolvido por Rafael Franchini (R4LF)<br>Última atualização (LGPD / Google Play): Dezembro de 2026.</p>
       </div>
     </div>
   </div>

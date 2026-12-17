@@ -1,0 +1,10 @@
+[package]
+name = "rust_adb_harness"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+phone_mirror_adb = { path = "../../../crates/adb" }
+tokio = { version = "1.43", features = ["full"] }

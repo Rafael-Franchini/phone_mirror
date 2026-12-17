@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust — testes e lint
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test
+        run: cargo test --workspace
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Build release
+        run: cargo build --release -p phone_mirror_player --bin phone_mirror_gui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone_mirror_gui
+          path: target/release/phone_mirror_gui.exe
+          if-no-files-found: error
+
+  android:
+    name: Android — testes e build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Gradle unit tests + debug APK
+        working-directory: android-companion
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --console=plain
+      - name: Verificar manifesto sem permissões/serviços legados
+        shell: bash
+        run: |
+          set -e
+          MANIFEST=android-companion/app/src/main/AndroidManifest.xml
+          for term in FOREGROUND_SERVICE_MEDIA_PROJECTION InputAccessibilityService ScreenCaptureService BIND_ACCESSIBILITY_SERVICE; do
+            if grep -q "$term" "$MANIFEST"; then
+              echo "Manifesto contém declaração proibida: $term"
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneMirror-APK
+          path: android-companion/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  web:
+    name: Web — Playwright
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Instalar Playwright
+        working-directory: tests/web
+        run: npm install --no-audit --no-fund
+      - name: Instalar Chromium
+        working-directory: tests/web
+        run: npx playwright install --with-deps chromium
+      - name: Validar páginas
+        working-directory: tests/web
+        run: node check-pages.mjs
+
+  installer:
+    name: Instalador — scrcpy empacotado + Inno Setup
+    runs-on: windows-latest
+    needs: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone_mirror_gui
+          path: target/release
+      - name: Obter scrcpy/adb oficiais em tempo de build
+        shell: pwsh
+        run: ./scripts/fetch-scrcpy.ps1
+      - name: Verificar binários obrigatórios
+        shell: pwsh
+        run: |
+          foreach ($f in @('staging\scrcpy\scrcpy.exe', 'staging\scrcpy\adb.exe', 'staging\scrcpy\scrcpy-server')) {
+            if (-not (Test-Path $f -PathType Leaf)) { throw "Arquivo ausente: $f" }
+          }
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Compilar instalador
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+      - name: Validar instalador gerado
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist\PhoneMirror_Setup.exe' -PathType Leaf)) { throw 'Instalador não foi gerado.' }
+          Write-Host ("Instalador: {0:N0} bytes" -f (Get-Item 'dist\PhoneMirror_Setup.exe').Length)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneMirror-Setup
+          path: dist/PhoneMirror_Setup.exe
+          if-no-files-found: error
+
+  git-hygiene:
+    name: Higiene — sem binários rastreados
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Falhar se houver .exe/.apk no índice Git
+        shell: bash
+        run: |
+          set -e
+          tracked=$(git ls-files '*.exe' '*.apk' '*.aab')
+          if [ -n "$tracked" ]; then
+            echo "Binários rastreados no Git:"
+            echo "$tracked"
+            exit 1
+          fi

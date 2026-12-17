@@ -23,12 +23,14 @@ import java.net.InetAddress
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusBadge: TextView
+    private lateinit var pinValueText: TextView
     private lateinit var btnStart: Button
     private lateinit var tabConnectBtn: Button
     private lateinit var tabAboutBtn: Button
     private lateinit var connectionView: LinearLayout
     private lateinit var aboutView: LinearLayout
     private var requestDialog: Dialog? = null
+    private var pendingDialogKey: Pair<InetAddress, String>? = null
 
     companion object {
         const val GITHUB_URL = "https://github.com/Rafael-Franchini"
@@ -141,17 +143,63 @@ class MainActivity : AppCompatActivity() {
             addView(createDivider())
             addView(createKeyValueRow("Conexão Wi-Fi", if (hasWifi) "Descoberta Automática" else "Aguardando Wi-Fi"))
             addView(createDivider())
-            addView(createKeyValueRow("Protocolo", "Direct3D 11 / scrcpy / UHID"))
+            addView(createKeyValueRow("Protocolo", "ADB / scrcpy / UHID"))
         }
         connectionView.addView(statusCard)
 
-        connectionView.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 28) })
+        connectionView.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 20) })
+
+        val securityCard = createIosCard().apply {
+            addView(createSectionHeader("PIN DE SEGURANÇA LAN"))
+
+            pinValueText = TextView(this@MainActivity).apply {
+                text = DiscoveryEngine.getPin()
+                textSize = 30f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                letterSpacing = 0.25f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ios_blue))
+                setPadding(0, dp(4), 0, dp(6))
+            }
+            addView(pinValueText)
+
+            val pinHint = TextView(this@MainActivity).apply {
+                text = "Informe este PIN de 6 dígitos no PhoneMirror do PC para autenticar conexões Wi-Fi (HMAC-SHA256)."
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ios_text_secondary))
+                setPadding(0, 0, 0, dp(12))
+            }
+            addView(pinHint)
+
+            val btnRegeneratePin = Button(this@MainActivity).apply {
+                text = "🔄 Gerar Novo PIN"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ios_blue))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_ios_button_secondary)
+                isAllCaps = false
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(44)
+                )
+                setOnClickListener {
+                    val newPin = DiscoveryEngine.regeneratePin()
+                    pinValueText.text = newPin
+                    updateStreamingUi(DiscoveryEngine.isStreaming, DiscoveryEngine.connectedPcName)
+                }
+            }
+            addView(btnRegeneratePin)
+        }
+        connectionView.addView(securityCard)
+
+        connectionView.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 20) })
 
         val actionCard = createIosCard().apply {
             addView(createSectionHeader("CONTROLE DE TRANSMISSÃO"))
 
             btnStart = Button(this@MainActivity).apply {
-                text = "✓ Aceitar / Liberar Transmissão"
+                text = "📡 Anunciar Aparelho no Wi-Fi"
                 textSize = 16f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
@@ -167,8 +215,7 @@ class MainActivity : AppCompatActivity() {
                         DiscoveryEngine.stopStreamingFromPhone(this@MainActivity)
                         updateStreamingUi(false, null)
                     } else {
-                        DiscoveryEngine.enableManualStreaming(this@MainActivity)
-                        updateStreamingUi(true, DiscoveryEngine.connectedPcName)
+                        DiscoveryEngine.announceNow(this@MainActivity, fullSubnetSweep = true)
                     }
                 }
             }
@@ -185,7 +232,7 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp(48)
                 ).apply {
-                    setMargins(0, 0, 0, 10)
+                    setMargins(0, 0, 0, 4)
                 }
                 setOnClickListener {
                     try {
@@ -196,30 +243,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             addView(btnDev)
-
-            val btnAccess = Button(this@MainActivity).apply {
-                text = "🎮 Permissão de Toque / Acessibilidade"
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ios_blue))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_ios_button_secondary)
-                isAllCaps = false
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(48)
-                ).apply {
-                    setMargins(0, 0, 0, 8)
-                }
-                setOnClickListener {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-            }
-            addView(btnAccess)
         }
         connectionView.addView(actionCard)
 
         val footer = TextView(this).apply {
-            text = "Como Conectar:\n1. No PC, clique em Conectar no card \"$deviceName\".\n2. Toque no botão verde para aceitar a transmissão ou no botão vermelho para encerrá-la a qualquer momento."
+            text = "Como Conectar:\n1. Conecte PC e celular no mesmo Wi-Fi (ou pareie via Depuração por Wi-Fi) e informe o PIN de Segurança LAN no PC.\n2. Clique em Conectar no card \"$deviceName\" no PC e confirme o pedido na tela do celular; toque em Desativar Transmissão para encerrar a qualquer momento."
             textSize = 13f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ios_text_secondary))
             setPadding(12, 20, 12, 10)
@@ -256,7 +284,7 @@ class MainActivity : AppCompatActivity() {
             addView(createDivider())
             addView(createKeyValueRow("Aplicativo", "PhoneMirror v1.0"))
             addView(createDivider())
-            addView(createKeyValueRow("Motor de Vídeo", "Baixa Latência 60/120 FPS"))
+            addView(createKeyValueRow("Motor de Vídeo", "scrcpy (30–120 FPS • H.264/H.265/AV1)"))
             addView(createDivider())
             addView(createKeyValueRow("Descoberta de Rede", "UDP Auto-Scan Wi-Fi"))
         }
@@ -414,18 +442,18 @@ class MainActivity : AppCompatActivity() {
         val policyText = TextView(this).apply {
             text = """
                 1. PROCESSAMENTO 100% LOCAL (ZERO NUVEM)
-                O PhoneMirror transmite vídeo e comandos exclusivamente dentro da sua rede Wi-Fi local (LAN) ou cabo USB direto entre o seu celular e o seu computador. Nenhum vídeo, imagem ou dado pessoal é enviado para servidores externos.
+                O PhoneMirror transmite vídeo, áudio opcional (Android 11+) e comandos exclusivamente dentro da sua rede Wi-Fi local (LAN) ou cabo USB direto entre o seu celular e o seu computador. Nenhum dado é enviado para servidores externos.
 
-                2. DADOS UTILIZADOS NA REDE LOCAL
-                • Nome público do aparelho e IP local privado (ex.: 192.168.x.x): usados unicamente para descobrir o celular automaticamente no PC sem precisar digitar o IP manualmente.
-                • Transmissão de tela (MediaProjection / ADB): iniciada somente após o seu aceite explícito na tela do celular, podendo ser interrompida a qualquer momento no botão "Desativar Transmissão".
+                2. DADOS UTILIZADOS NA REDE LOCAL E SEGURANÇA
+                • Descoberta UDP na LAN (portas 45454 e 45455): nome público do aparelho e IP local privado (ex.: 192.168.x.x) para localizar o dispositivo na mesma rede Wi-Fi.
+                • Autenticação por PIN de 6 dígitos + HMAC-SHA256: cada pedido de conexão Wi-Fi é autenticado com PIN temporário, nonce, token de sessão e validação estrita do IP do computador autorizado, exigindo seu aceite explícito na tela do celular.
+                • Espelhamento via ADB / scrcpy: vídeo, áudio (Android 11+) e controle UHID nativo funcionam exclusivamente via Depuração USB ou Depuração por Wi-Fi, sem permissões invasivas de captura ou acessibilidade.
 
-                3. SERVIÇO DE ACESSIBILIDADE (OPCIONAL)
-                • O serviço InputAccessibilityService é usado estritamente para executar os toques e comandos enviados pelo próprio usuário a partir do PC.
-                • O aplicativo NÃO lê senhas, NÃO captura textos ou notificações e NÃO monitora outros aplicativos.
+                3. GRAVAÇÃO OPCIONAL LOCAL NO PC
+                • Quando o usuário ativa a gravação em MP4 no programa do Windows, o arquivo é salvo exclusivamente no disco local do seu computador, sem qualquer envio à nuvem.
 
                 4. DIREITOS DO TITULAR (LGPD - LEI Nº 13.709/2018)
-                Como o PhoneMirror não coleta nem armazena dados em nuvem, você mantém controle total no próprio aparelho e pode revogar permissões ou encerrar a transmissão instantaneamente.
+                Como o PhoneMirror não coleta nem armazena dados em nuvem, você mantém controle total e pode gerar um novo PIN ou encerrar a transmissão a qualquer instante pelo botão "Desativar Transmissão".
 
                 5. CONTROLADOR E CONTATO
                 • Desenvolvedor: Rafael Franchini (R4LF)
@@ -471,13 +499,32 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         DiscoveryEngine.start(this)
-        DiscoveryEngine.onConnectionRequest = { pcName, pcAddr, pcPort ->
-            showConnectionRequestDialog(pcName, pcAddr, pcPort)
+        DiscoveryEngine.onConnectionRequest = { pcName, pcAddr, pcPort, nonce, sessionToken ->
+            showConnectionRequestDialog(pcName, pcAddr, pcPort, nonce, sessionToken)
         }
         DiscoveryEngine.onStreamingStateChanged = { streaming, pcName ->
             updateStreamingUi(streaming, pcName)
         }
+        pinValueText.text = DiscoveryEngine.getPin()
         updateStreamingUi(DiscoveryEngine.isStreaming, DiscoveryEngine.connectedPcName)
+        pendingDialogKey?.let { (addr, token) ->
+            if (!DiscoveryEngine.hasPendingRequest(addr, token)) {
+                requestDialog?.dismiss()
+                requestDialog = null
+                pendingDialogKey = null
+            }
+        }
+        if (requestDialog?.isShowing != true) {
+            DiscoveryEngine.consumeOrPeekPendingRequest()?.let { pending ->
+                showConnectionRequestDialog(
+                    pending.pcName,
+                    pending.pcAddress,
+                    pending.pcPort,
+                    pending.nonce,
+                    pending.sessionToken
+                )
+            }
+        }
         DiscoveryEngine.announceNow(this, fullSubnetSweep = true)
     }
 
@@ -487,23 +534,71 @@ class MainActivity : AppCompatActivity() {
         DiscoveryEngine.onStreamingStateChanged = null
     }
 
+    override fun onDestroy() {
+        pendingDialogKey?.let { (addr, token) ->
+            DiscoveryEngine.cancelPendingRequest(addr, token)
+        }
+        pendingDialogKey = null
+        requestDialog?.dismiss()
+        requestDialog = null
+        super.onDestroy()
+    }
+
     private fun checkIntentForRequest(intent: Intent?) {
-        val pcName = intent?.getStringExtra("request_pc_name") ?: return
-        val pcIp = intent.getStringExtra("request_pc_ip") ?: return
-        val pcPort = intent.getIntExtra("request_pc_port", 45455)
+        val pcName = intent?.getStringExtra("request_pc_name")?.takeIf { it.isNotBlank() } ?: return
+        val pcIp = intent.getStringExtra("request_pc_ip")?.takeIf { it.isNotBlank() } ?: return
+        val pcPort = intent.getIntExtra("request_pc_port", -1)
+        val nonce = intent.getStringExtra("request_nonce")?.takeIf { it.isNotBlank() } ?: return
+        val sessionToken = intent.getStringExtra("request_session_token")?.takeIf { it.isNotBlank() } ?: return
+
         intent.removeExtra("request_pc_name")
+        intent.removeExtra("request_pc_ip")
+        intent.removeExtra("request_pc_port")
+        intent.removeExtra("request_nonce")
+        intent.removeExtra("request_session_token")
+
+        if (pcPort <= 0) {
+            DiscoveryEngine.cancelPendingRequestByIp(pcIp, sessionToken)
+            return
+        }
+
+        if (isFinishing || isDestroyed) {
+            DiscoveryEngine.cancelPendingRequestByIp(pcIp, sessionToken)
+            return
+        }
+
         Thread {
             try {
                 val addr = InetAddress.getByName(pcIp)
                 runOnUiThread {
-                    showConnectionRequestDialog(pcName, addr, pcPort)
+                    if (isFinishing || isDestroyed) {
+                        DiscoveryEngine.cancelPendingRequest(addr, sessionToken)
+                    } else if (DiscoveryEngine.hasPendingRequest(addr, sessionToken)) {
+                        showConnectionRequestDialog(pcName, addr, pcPort, nonce, sessionToken)
+                    }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                DiscoveryEngine.cancelPendingRequestByIp(pcIp, sessionToken)
+            }
         }.start()
     }
 
-    private fun showConnectionRequestDialog(pcName: String, pcAddress: InetAddress, pcPort: Int) {
+    private fun showConnectionRequestDialog(
+        pcName: String,
+        pcAddress: InetAddress,
+        pcPort: Int,
+        nonce: String,
+        sessionToken: String
+    ) {
+        if (isFinishing || isDestroyed) {
+            DiscoveryEngine.cancelPendingRequest(pcAddress, sessionToken)
+            return
+        }
+        if (requestDialog?.isShowing == true && pendingDialogKey == (pcAddress to sessionToken)) {
+            return
+        }
         requestDialog?.dismiss()
+        pendingDialogKey = pcAddress to sessionToken
         switchTab(isAbout = false)
 
         val dialog = Dialog(this)
@@ -541,8 +636,9 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(titleView)
 
+        val hostIp = pcAddress.hostAddress ?: "IP desconhecido"
         val msgView = TextView(this).apply {
-            text = "O computador \"$pcName\" quer iniciar o espelhamento da tela deste celular via Wi-Fi."
+            text = "O computador \"$pcName\" ($hostIp) validou o PIN de segurança (HMAC-SHA256) e quer iniciar o espelhamento via Wi-Fi."
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#AEAEB2"))
@@ -568,8 +664,18 @@ class MainActivity : AppCompatActivity() {
                 setMargins(0, 0, 0, dp(10))
             }
             setOnClickListener {
+                pendingDialogKey = null
                 dialog.dismiss()
-                DiscoveryEngine.respondToPcRequest(this@MainActivity, true, pcName, pcAddress, pcPort)
+                requestDialog = null
+                DiscoveryEngine.respondToPcRequest(
+                    this@MainActivity,
+                    true,
+                    pcName,
+                    pcAddress,
+                    pcPort,
+                    nonce,
+                    sessionToken
+                )
             }
         }
         card.addView(btnAccept)
@@ -590,8 +696,18 @@ class MainActivity : AppCompatActivity() {
                 dp(48)
             )
             setOnClickListener {
+                pendingDialogKey = null
                 dialog.dismiss()
-                DiscoveryEngine.respondToPcRequest(this@MainActivity, false, pcName, pcAddress, pcPort)
+                requestDialog = null
+                DiscoveryEngine.respondToPcRequest(
+                    this@MainActivity,
+                    false,
+                    pcName,
+                    pcAddress,
+                    pcPort,
+                    nonce,
+                    sessionToken
+                )
             }
         }
         card.addView(btnReject)
@@ -625,14 +741,18 @@ class MainActivity : AppCompatActivity() {
                     if (hasWifi) R.color.ios_green else R.color.ios_blue
                 )
             )
-            btnStart.text = "✓ Aceitar / Liberar Transmissão"
+            btnStart.text = if (hasWifi) "📡 Anunciar Aparelho no Wi-Fi" else "● Conecte-se ao Wi-Fi"
             btnStart.setTextColor(Color.WHITE)
-            btnStart.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(Color.parseColor("#30D158"))
+            btnStart.background = if (hasWifi) {
+                ContextCompat.getDrawable(this, R.drawable.bg_ios_button)
+            } else {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor("#3A3A3C"))
+                }
             }
-            btnStart.isEnabled = true
+            btnStart.isEnabled = hasWifi
         }
     }
 

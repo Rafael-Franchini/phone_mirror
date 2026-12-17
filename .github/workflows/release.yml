@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build e publicação
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Testes e lint
+        run: |
+          cargo test --workspace
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build GUI (release)
+        run: cargo build --release -p phone_mirror_player --bin phone_mirror_gui
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK Companion (debug para sideload)
+        working-directory: android-companion
+        run: .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --console=plain
+
+      - name: Preparar staging (APK)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path staging -Force | Out-Null
+          Copy-Item 'android-companion\app\build\outputs\apk\debug\app-debug.apk' 'staging\PhoneMirror.apk' -Force
+
+      - name: Obter scrcpy/adb oficiais em tempo de build
+        shell: pwsh
+        run: ./scripts/fetch-scrcpy.ps1
+
+      - name: Verificar pacote zero-dependency
+        shell: pwsh
+        run: |
+          foreach ($f in @('target\release\phone_mirror_gui.exe', 'staging\scrcpy\scrcpy.exe', 'staging\scrcpy\adb.exe', 'staging\scrcpy\scrcpy-server', 'staging\PhoneMirror.apk')) {
+            if (-not (Test-Path $f -PathType Leaf)) { throw "Arquivo ausente: $f" }
+          }
+
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Compilar instalador
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+
+      - name: Preparar assets da release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Copy-Item 'staging\PhoneMirror.apk' 'dist\PhoneMirror.apk' -Force
+          Copy-Item 'index.html' 'dist\index.html' -Force
+          Copy-Item 'politica-privacidade.html' 'dist\politica-privacidade.html' -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneMirror-Release
+          path: |
+            dist/PhoneMirror_Setup.exe
+            dist/PhoneMirror.apk
+
+      - name: Publicar Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/PhoneMirror_Setup.exe
+            dist/PhoneMirror.apk

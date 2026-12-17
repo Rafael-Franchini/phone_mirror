@@ -1,15 +1,19 @@
-/target
-Cargo.lock
+# Rust
+/target/
 **/*.rs.bk
-node_modules/
-dist/
-.DS_Store
-Thumbs.db
+
+# Binários gerados/build (nunca versionar executáveis ou APKs)
 *.exe
-!PhoneMirror_Setup.exe
+*.msi
+*.apk
+*.aab
 *.dll
 *.so
 *.dylib
+
+# Staging de build (scrcpy/adb/APK baixados ou compilados)
+/staging/
+/dist/
 
 # Android / Gradle build cache & local config
 android-companion/.gradle/
@@ -17,6 +21,17 @@ android-companion/.kotlin/
 android-companion/build/
 android-companion/app/build/
 android-companion/local.properties
+android-companion/captures/
 **/.gradle/
 **/.idea/
 *.iml
+
+# Node (validação web/Playwright)
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+
+# Sistema
+.DS_Store
+Thumbs.db
